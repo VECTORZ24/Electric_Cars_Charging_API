@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tunisia Electric Car Destinations</title>
+
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; background: #0b1220; color: #e8eefc; }
+    .container { max-width: 980px; margin: 0 auto; padding: 28px 16px; }
+    h1 { margin: 0 0 18px; font-size: 28px; }
+    .card { background: #111a2e; border: 1px solid #233055; border-radius: 14px; padding: 16px; margin-bottom: 16px; }
+    label { display: block; font-size: 13px; margin-bottom: 6px; opacity: 0.9; }
+    input, select { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #2b3a66; background: #0b1220; color: #e8eefc; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; align-items: center; }
+    button { padding: 10px 14px; border-radius: 10px; border: 1px solid #2b3a66; background: #1a2a52; color: #e8eefc; cursor: pointer; }
+    button:hover { background: #203363; }
+    .muted { opacity: 0.8; font-size: 13px; }
+    .error { color: #ffb4b4; }
+    .results { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 10px; }
+    .station { background: #0b1220; border: 1px solid #233055; border-radius: 12px; padding: 12px; }
+    .station h3 { margin: 0 0 6px; font-size: 16px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .pill { font-size: 12px; padding: 4px 8px; border-radius: 999px; background: #111a2e; border: 1px solid #233055; }
+    a { color: #9cc3ff; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    @media (max-width: 780px) { .grid { grid-template-columns: 1fr; } }
+
+    /* ✅ Make min power input smaller */
+    .small-input { max-width: 220px; }
+  </style>
+</head>
+
+<body>
+<script>
+  // ✅ Frontend guard
+  const token = localStorage.getItem("evtn_token");
+  if (!token) window.location.href = "/login";
+</script>
+
+<div class="container">
+  <h1>Tunisia Electric Car Destinations</h1>
+
+  <!-- User bar -->
+  <div class="card">
+    <div class="row">
+      <span class="pill">Logged in as: <b id="userEmail"></b></span>
+      <span class="pill">Role: <b id="userRole"></b></span>
+      <button id="btnLogout">Logout</button>
+      <span class="muted" id="authStatus"></span>
+    </div>
+  </div>
+
+  <!-- Filters -->
+  <div class="card">
+    <div class="grid">
+      <div>
+        <label>State (Governorate)</label>
+        <select id="state">
+          <option value="">Any</option>
+          <option value="Nabeul">Nabeul</option>
+          <option value="Sousse">Sousse</option>
+          <option value="Monastir">Monastir</option>
+          <option value="Mahdia">Mahdia</option>
+          <option value="Sidi Bouzid">Sidi Bouzid</option>
+          <option value="Sfax">Sfax</option>
+          <option value="Gabes">Gabes</option>
+          <option value="Medenine">Medenine</option>
+          <option value="Tataouine">Tataouine</option>
+          <option value="El Kef">El Kef</option>
+          <option value="Jendouba">Jendouba</option>
+          <option value="Bizerte">Bizerte</option>
+          <option value="Tunis">Tunis</option>
+        </select>
+      </div>
+
+      <div>
+        <label>Charger Type</label>
+        <select id="charger_type">
+          <option value="">Any</option>
+          <option value="AC">AC</option>
+          <option value="DC">DC</option>
+        </select>
+      </div>
+
+      <div>
+        <label>Energy / Power (min kW)</label>
+        <input id="min_power" class="small-input" type="number" min="0" />
+      </div>
+    </div>
+
+    <div class="actions">
+      <button id="btnSearch">Search Stations</button>
+      <button id="btnNearest">Use My Position → Nearest Station</button>
+      <span class="muted" id="status"></span>
+    </div>
+  </div>
+
+  <!-- Quote -->
+  <div class="card">
+    <div class="grid" style="grid-template-columns: 2fr 1fr 180px;">
+      <div>
+        <label>Select Station (after search)</label>
+        <select id="stationSelect">
+          <option value="">-- Search first --</option>
+        </select>
+      </div>
+
+      <div>
+        <label>Energy to charge (kWh)</label>
+        <input id="energy_kWh" type="number" step="0.1" min="0" placeholder="e.g. 15" />
+      </div>
+
+      <div>
+        <label>&nbsp;</label>
+        <button id="btnQuote">Get Price & Time</button>
+      </div>
+    </div>
+
+    <div class="muted" id="quoteStatus" style="margin-top:10px;"></div>
+    <div id="quoteOutput" class="results" style="margin-top:10px;"></div>
+  </div>
+
+  <!-- Results -->
+  <div class="card">
+    <div id="output" class="results"></div>
+  </div>
+</div>
+
+<script>
+const output = document.getElementById("output");
+const statusEl = document.getElementById("status");
+
+const stationSelect = document.getElementById("stationSelect");
+const quoteStatus = document.getElementById("quoteStatus");
+const quoteOutput = document.getElementById("quoteOutput");
+
+const user = JSON.parse(localStorage.getItem("evtn_user") || "null");
+document.getElementById("userEmail").textContent = user?.email || "";
+document.getElementById("userRole").textContent = user?.role || "";
+document.getElementById("authStatus").textContent = "Access granted ✅";
+
+document.getElementById("btnLogout").onclick = () => {
+  localStorage.removeItem("evtn_token");
+  localStorage.removeItem("evtn_user");
+  window.location.href = "/login";
+};
+
+let lastStations = [];
+
+function normalizeChargers(station) {
+  if (Array.isArray(station.chargers)) return station.chargers;
+
+  return [{
+    charger_type: station.charger_type || "",
+    power_kW: station.power_kW ?? station.power_kW,
+    connectors: station.connectors || "",
+    price_tnd_per_kWh: station["price_tnd/kWh"] ?? "",
+    availability: station.availability || ""
+  }];
+}
+
+function renderStationCard(station, showDistance=false) {
+  const chargers = normalizeChargers(station);
+
+  const chargersHTML = chargers.map(c => `
+    <span class="pill">
+      ${(c.charger_type || "").toUpperCase()} • ${c.power_kW ?? "?"} kW
+    </span>
+  `).join("");
+
+  const mapUrl = station.maps_link || station.Location || "";
+  const availability = station.availability || chargers[0]?.availability || "";
+
+  return `
+    <div class="station">
+      <h3>${station.name || "Charging Station"}</h3>
+
+      <div class="row">
+        <span class="pill">${station.State || ""}</span>
+        <span class="pill">${station.city || ""}</span>
+
+        ${showDistance && station.distance_km !== undefined
+          ? `<span class="pill">${station.distance_km} km</span>`
+          : ""}
+
+        ${availability ? `<span class="pill">${availability}</span>` : ""}
+        ${station.id !== undefined ? `<span class="pill">ID: ${station.id}</span>` : ""}
+      </div>
+
+      <div class="row">
+        ${chargersHTML}
+      </div>
+
+      ${mapUrl ? `
+        <div class="row">
+          <a href="${mapUrl}" target="_blank" rel="noreferrer">📍 Open in Google Maps</a>
+        </div>
+      ` : ""}
+    </div>
+  `;
+}
+
+function buildFiltersParams() {
+  const state = document.getElementById("state").value.trim();
+  const charger = document.getElementById("charger_type").value.trim();
+  const minPower = document.getElementById("min_power").value.trim();
+
+  const params = new URLSearchParams();
+  if (state) params.append("State", state);
+  if (charger) params.append("charger_type", charger);
+  if (minPower) params.append("min_power", minPower);
+
+  return params;
+}
+
+function fillStationDropdown(stations) {
+  stationSelect.innerHTML = "";
+
+  if (!Array.isArray(stations) || stations.length === 0) {
+    const opt = document.createElement("option");
+    opt.value = "";
+    opt.textContent = "-- No stations --";
+    stationSelect.appendChild(opt);
+    return;
+  }
+
+  const opt0 = document.createElement("option");
+  opt0.value = "";
+  opt0.textContent = "-- Select station --";
+  stationSelect.appendChild(opt0);
+
+  stations.forEach(st => {
+    const opt = document.createElement("option");
+    opt.value = st.id;
+    opt.textContent = `${st.id} - ${st.name} (${st.city}, ${st.State})`;
+    stationSelect.appendChild(opt);
+  });
+}
+
+document.getElementById("btnSearch").onclick = async () => {
+  output.innerHTML = "";
+  quoteOutput.innerHTML = "";
+  quoteStatus.textContent = "";
+  statusEl.textContent = "Searching...";
+
+  const params = buildFiltersParams();
+
+  const res = await fetch(`/stations?${params.toString()}`);
+  const data = await res.json();
+
+  if (!res.ok) {
+    statusEl.textContent = data.error || "Error";
+    return;
+  }
+
+  lastStations = data;
+  fillStationDropdown(lastStations);
+
+  statusEl.textContent = `${data.length} station(s) found`;
+  if (!Array.isArray(data) || data.length === 0) return;
+
+  data.forEach(st => {
+    output.innerHTML += renderStationCard(st, false);
+  });
+};
+
+document.getElementById("btnNearest").onclick = () => {
+  statusEl.textContent = "Finding nearest station...";
+  output.innerHTML = "";
+  quoteOutput.innerHTML = "";
+  quoteStatus.textContent = "";
+
+  navigator.geolocation.getCurrentPosition(async pos => {
+    const { latitude, longitude } = pos.coords;
+
+    const params = buildFiltersParams();
+    params.append("lat", latitude);
+    params.append("lon", longitude);
+    params.append("group_by_station", "true");
+
+    const res = await fetch(`/stations/nearest?${params.toString()}`);
+    const data = await res.json();
+
+    if (!res.ok) {
+      statusEl.textContent = data.error || "Error";
+      return;
+    }
+
+    output.innerHTML = renderStationCard(data, true);
+    statusEl.textContent = "Nearest station found";
+  }, () => {
+    statusEl.textContent = "Location permission denied";
+  });
+};
+
+document.getElementById("btnQuote").onclick = async () => {
+  quoteOutput.innerHTML = "";
+  quoteStatus.textContent = "Calculating quote...";
+
+  const stationId = stationSelect.value;
+  const energy = document.getElementById("energy_kWh").value;
+
+  if (!stationId) {
+    quoteStatus.textContent = "Please select a station first.";
+    return;
+  }
+  if (!energy || Number(energy) <= 0) {
+    quoteStatus.textContent = "Please enter a valid energy (kWh).";
+    return;
+  }
+
+  const params = new URLSearchParams();
+  params.append("station_id", stationId);
+  params.append("energy_kWh", energy);
+
+  const token = localStorage.getItem("evtn_token");
+  if (!token) {
+    quoteStatus.textContent = "Please login first.";
+    window.location.href = "/login";
+    return;
+  }
+
+  const res = await fetch(`/quote?${params.toString()}`, {
+    headers: { "Authorization": `Bearer ${token}` }
+  });
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    quoteStatus.textContent = data.error || "Error";
+    // if token expired, force relogin
+    if (res.status === 401) {
+      localStorage.removeItem("evtn_token");
+      localStorage.removeItem("evtn_user");
+      setTimeout(() => window.location.href = "/login", 400);
+    }
+    return;
+  }
+
+  const mins = data.result.time_minutes;
+  const h = Math.floor(mins / 60);
+  const m = Math.round(mins % 60);
+
+  quoteStatus.textContent = "Quote ready ✅";
+
+  quoteOutput.innerHTML = `
+    <div class="station">
+      <h3>Quote for: ${data.station.name} (ID: ${data.station.id})</h3>
+
+      <div class="row">
+        <span class="pill">${data.station.charger_type} • ${data.station.power_kW} kW</span>
+        <span class="pill">${data.station.city}, ${data.station.State}</span>
+        <span class="pill">${data.station.price_tnd_per_kWh} TND/kWh</span>
+      </div>
+
+      <div class="row" style="margin-top:8px;">
+        <span class="pill">Energy (battery): ${data.request.energy_into_battery_kWh.toFixed(2)} kWh</span>
+        <span class="pill">Efficiency: ${(data.assumptions.efficiency * 100).toFixed(0)}%</span>
+        <span class="pill">Delivered: ${data.assumptions.energy_delivered_kWh.toFixed(2)} kWh</span>
+      </div>
+
+      <div class="row" style="margin-top:10px;">
+        <span class="pill">⏱️ Time: ${h}h ${m}m</span>
+        <span class="pill">💰 Cost: ${data.result.cost_tnd.toFixed(2)} TND</span>
+      </div>
+    </div>
+  `;
+};
+</script>
+
+</body>
+</html>

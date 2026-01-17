@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Welcome to EV_TN</title>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      background: #0b1220;
+      color: #e8eefc;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .card {
+      background: #111a2e;
+      border: 1px solid #233055;
+      border-radius: 14px;
+      padding: 22px;
+      width: 380px;
+      .card{
+  box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+}
+
+    }
+    h1 { margin: 0 0 16px; font-size: 28px; text-align: center; }
+    label { display:block; font-size: 13px; margin-bottom: 6px; opacity: 0.9; }
+    input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid #2b3a66;
+      background: #0b1220;
+      color: #e8eefc;
+      margin-bottom: 12px;
+    }
+    button {
+      width: 100%;
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid #2b3a66;
+      background: #1a2a52;
+      color: #e8eefc;
+      cursor: pointer;
+      margin-top: 4px;
+    }
+    button:hover { background: #203363; }
+    .muted { opacity: 0.85; font-size: 13px; margin-top: 12px; text-align: center; }
+    .row { display:flex; gap:10px; }
+    .row button { width: 100%; }
+
+    /* ✅ Remove browser input side icons (clear/reveal/autofill controls) */
+input::-ms-reveal,
+input::-ms-clear {
+  display: none;
+}
+
+input[type="password"]::-webkit-credentials-auto-fill-button,
+input[type="password"]::-webkit-textfield-decoration-container,
+input[type="email"]::-webkit-textfield-decoration-container {
+  visibility: hidden;
+  display: none !important;
+  pointer-events: none;
+}
+
+/* Optional: avoid extra right padding that makes space for those icons */
+input {
+  padding-right: 12px;
+}
+input:focus{
+  outline: none;
+  border-color: #3b5aa6;
+  box-shadow: 0 0 0 3px rgba(59,90,166,0.25);
+}
+
+  </style>
+</head>
+
+<body>
+  <div class="card">
+    <h1>🔌 EV_TN</h1>
+
+    <label>Email</label>
+    <input id="email" type="email" placeholder="user@ev.tn" />
+
+    <label>Password</label>
+    <input id="password" type="password" placeholder="••••••" />
+
+    <div class="row">
+      <button id="btnLogin">Login</button>
+      <button id="btnDemo" title="Creates a demo account if not exists">Demo</button>
+    </div>
+
+    <div class="muted" id="status"></div>
+  </div>
+
+<script>
+async function login(email, password){
+  const res = await fetch("/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password })
+  });
+  const data = await res.json();
+  return { res, data };
+}
+
+async function register(email, password){
+  const res = await fetch("/auth/register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password })
+  });
+  const data = await res.json();
+  return { res, data };
+}
+
+document.getElementById("btnLogin").onclick = async () => {
+  const status = document.getElementById("status");
+  status.textContent = "Authenticating...";
+
+  const email = document.getElementById("email").value.trim();
+  const password = document.getElementById("password").value;
+
+  if (!email || !password){
+    status.textContent = "Please enter email and password.";
+    return;
+  }
+
+  const { res, data } = await login(email, password);
+
+  if (!res.ok){
+    status.textContent = data.error || "Login failed";
+    return;
+  }
+
+  localStorage.setItem("evtn_token", data.token);
+  localStorage.setItem("evtn_user", JSON.stringify(data.user));
+  window.location.href = "/app";
+};
+
+document.getElementById("btnDemo").onclick = async () => {
+  const status = document.getElementById("status");
+  const email = "demo@ev.tn";
+  const password = "123456";
+
+  status.textContent = "Preparing demo account...";
+
+  // try register (ignore if exists)
+  await register(email, password);
+
+  const { res, data } = await login(email, password);
+  if (!res.ok){
+    status.textContent = data.error || "Demo login failed";
+    return;
+  }
+
+  localStorage.setItem("evtn_token", data.token);
+  localStorage.setItem("evtn_user", JSON.stringify(data.user));
+  window.location.href = "/app";
+};
+
+// If already logged in, go directly to app
+const token = localStorage.getItem("evtn_token");
+if (token){
+  window.location.href = "/app";
+}
+</script>
+</body>
+</html>
